@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 PROTOCOL = "2025-06-18"
-CLIENT = {"name": "hermes-iv-studio", "version": "1.0.0"}
+CLIENT = {"name": "hermes-iv-studio", "version": "1.0.1"}
 
 
 class IVStudioError(RuntimeError):
@@ -79,6 +79,25 @@ def find_command(exe_override: str = "") -> Optional[dict[str, Any]]:
     return None
 
 
+# What the IV Studio child gets from Hermes's environment: where things live and how to draw, nothing else. Hermes
+# keeps provider keys in its environment, and IV Studio needs none of them. IV_STUDIO_DATA is IV Studio's own data
+# folder setting (a test copy or a hand-picked folder), so it is passed through when it is set.
+_CHILD_ENV_KEYS = (
+    "PATH", "HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA",
+    "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR",
+    "SystemRoot", "TEMP", "TMP", "TMPDIR", "DISPLAY",
+    "IV_STUDIO_DATA",
+)
+
+
+def child_env(source: Optional[dict[str, str]] = None) -> dict[str, str]:
+    """The minimal environment for IV Studio's MCP server (ELECTRON_RUN_AS_NODE and IV_STUDIO_AGENT are added by
+    the caller). Names are matched without regard to case, as Windows does."""
+    src = os.environ if source is None else source
+    want = {k.upper(): k for k in _CHILD_ENV_KEYS}
+    return {want[k.upper()]: v for k, v in src.items() if k.upper() in want and v}
+
+
 class IVStudio:
     """One IV Studio MCP server for the length of a ``with`` block.
 
@@ -109,7 +128,7 @@ class IVStudio:
         self.close()
 
     def start(self) -> None:
-        env = {**os.environ, **self._cmd["env"], "IV_STUDIO_AGENT": "Hermes"}
+        env = {**child_env(), **self._cmd["env"], "IV_STUDIO_AGENT": "Hermes"}
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         self._proc = subprocess.Popen(
             [self._cmd["command"], *self._cmd["args"]],

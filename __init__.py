@@ -19,6 +19,7 @@ import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import safefetch
 from .ivclient import IVStudio, IVStudioError, find_command
 
 logger = logging.getLogger(__name__)
@@ -79,12 +80,14 @@ def _local_file(ref: str, folder: Path) -> str:
         ref = urllib.parse.unquote(urllib.parse.urlparse(ref).path)
         if re.match(r"^/[A-Za-z]:/", ref):
             ref = ref[1:]
-    if ref.startswith(("http://", "https://")):
+    if re.match(r"^[A-Za-z][A-Za-z0-9+.-]*://", ref):
+        # A URL from the model's tool call: only public http(s) hosts, checked again on every redirect hop.
         name = Path(urllib.parse.urlparse(ref).path).name or "picture.png"
         dest = folder / f"{int(time.time() * 1000)}-{re.sub(r'[^A-Za-z0-9._-]', '_', name)[-80:]}"
-        req = urllib.request.Request(ref, headers={"User-Agent": "hermes-iv-studio/1.0"})
-        with urllib.request.urlopen(req, timeout=60) as r, open(dest, "wb") as f:  # noqa: S310 (person's own URL)
-            shutil.copyfileobj(r, f, length=1 << 20)
+        try:
+            safefetch.fetch(ref, dest, timeout=60, user_agent="hermes-iv-studio/1.0.1")
+        except safefetch.UnsafeURL as e:
+            raise IVStudioError(f"Won't fetch the picture {ref}: {e}.") from None
         return str(dest)
     p = Path(ref).expanduser()
     if not p.is_file():

@@ -75,10 +75,17 @@ own ComfyUI, exactly as when you click Hunt in IV Studio's window.
 ## Disclosure
 
 - **Runs a local program:** IV Studio's own executable, in Node mode on its bundled MCP server, as a child process
-  for each request; it stops when the request ends.
+  for each request; it stops when the request ends. The child gets a minimal environment (`PATH`, the home, app-data,
+  temp and `XDG_*` folders, `SystemRoot`, `DISPLAY`, IV Studio's own `IV_STUDIO_DATA` when set), never Hermes's
+  provider keys or anything else in Hermes's environment.
 - **Network:** none of its own. It reads finished files from your local ComfyUI (`127.0.0.1`), and downloads a
-  picture only when you pass an `http(s)` URL as `image_url` or a reference. IV Studio's prompt writer uses whatever
-  writer you picked in IV Studio's Settings (a local model, or Claude Code / Codex on their own logins).
+  picture only when you pass an `http(s)` URL as `image_url` or a reference. Those URLs must be public: any host that
+  is, or resolves to, a loopback, private, link-local (including cloud metadata such as `169.254.169.254`), CGNAT or
+  other non-public address is refused, every redirect hop is checked the same way, the connection goes to the
+  address that was checked, and no proxy is used. Pass a local picture as a file path instead.
+- **What can leave your PC:** IV Studio's prompt writer uses whatever writer you picked in IV Studio's Settings (a
+  local model, or Claude Code / Codex on their own logins), so a plain idea and its pictures go wherever that writer
+  runs. On a Mac, IV Studio renders H3 in the cloud, so prompts and pictures go there too.
 - **Files:** pictures you pass by URL are saved under `HERMES_HOME/plugin-data/iv-studio/inputs` and each render's
   progress under `renders/`; finished videos are
   copied into Hermes's media cache. Renders also stay in IV Studio's Library and ComfyUI's output folder.
